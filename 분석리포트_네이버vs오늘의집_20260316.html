@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>채널별 PB 주문 분석 | 네이버 vs 오늘의집</title>
+<style>
+  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Pretendard', sans-serif; background: #f4f6f9; color: #1a1a2e; font-size: 14px; }
+
+  .report-header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%); color: #fff; padding: 48px 40px 36px; }
+  .report-header h1 { font-size: 26px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.5px; }
+  .report-header .sub { font-size: 13px; color: #94a3c4; margin-bottom: 20px; }
+  .badges { display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; padding: 4px 14px; font-size: 12px; color: #c8d6f0; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+  .section { margin-bottom: 36px; }
+  .section-title { font-size: 17px; font-weight: 700; color: #1a1a2e; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 2px solid #e2e8f0; display: flex; align-items: center; gap: 8px; }
+  .section-title .num { background: #0f3460; color: #fff; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+
+  /* KPI Cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+  .kpi-card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); border: 1px solid #e8ecf4; }
+  .kpi-label { font-size: 11px; color: #8898aa; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .kpi-value { font-size: 26px; font-weight: 800; line-height: 1; }
+  .kpi-meta { font-size: 12px; color: #8898aa; margin-top: 6px; }
+  .up { color: #16a34a; }
+  .down { color: #dc2626; }
+
+  /* Channel comparison */
+  .chan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .chan-card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); border: 1px solid #e8ecf4; }
+  .chan-title { font-size: 15px; font-weight: 700; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #f0f4f8; display: flex; justify-content: space-between; align-items: center; }
+  .chan-nav { color: #03a9f4; }
+  .chan-odl { color: #ff6b35; }
+  .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #f0f4f8; }
+  .metric-row:last-child { border-bottom: none; }
+  .metric-label { font-size: 12px; color: #64748b; }
+  .metric-val { font-size: 13px; font-weight: 700; }
+  .metric-change { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+  .change-up { background: #dcfce7; color: #16a34a; }
+  .change-down { background: #fee2e2; color: #dc2626; }
+  .change-flat { background: #f1f5f9; color: #64748b; }
+
+  /* Bar chart */
+  .bar-chart { margin: 12px 0; }
+  .bar-row { display: flex; align-items: center; margin-bottom: 8px; gap: 8px; }
+  .bar-label { font-size: 11px; color: #64748b; width: 60px; flex-shrink: 0; text-align: right; }
+  .bar-wrap { flex: 1; background: #f1f5f9; border-radius: 4px; height: 20px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; display: flex; align-items: center; padding-left: 6px; font-size: 10px; color: #fff; font-weight: 700; transition: width 0.3s; }
+  .bar-nav { background: linear-gradient(90deg, #0369a1, #38bdf8); }
+  .bar-odl { background: linear-gradient(90deg, #c2410c, #fb923c); }
+  .bar-val { font-size: 11px; color: #475569; width: 55px; flex-shrink: 0; }
+
+  /* Table */
+  .data-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+  .data-table thead th { background: #1a1a2e; color: #c8d6f0; font-size: 11px; font-weight: 600; padding: 10px 12px; text-align: left; }
+  .data-table tbody tr { border-bottom: 1px solid #f1f5f9; }
+  .data-table tbody tr:hover { background: #f8faff; }
+  .data-table tbody td { padding: 9px 12px; font-size: 12px; color: #374151; }
+  .data-table tbody td.sku { font-family: monospace; font-size: 11px; color: #64748b; }
+  .data-table tbody td.name { max-width: 280px; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 8px; font-size: 10px; font-weight: 600; }
+  .tag-nav { background: #e0f2fe; color: #0369a1; }
+  .tag-odl { background: #ffedd5; color: #c2410c; }
+  .tag-up { background: #dcfce7; color: #16a34a; }
+  .tag-down { background: #fee2e2; color: #dc2626; }
+  .tag-new { background: #fef9c3; color: #a16207; }
+  .tag-cat { background: #f1f5f9; color: #475569; }
+
+  /* Insight box */
+  .insight-box { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); border-left: 4px solid #0f3460; margin-bottom: 16px; }
+  .insight-box h4 { font-size: 13px; font-weight: 700; color: #0f3460; margin-bottom: 10px; }
+  .insight-box ul { padding-left: 18px; }
+  .insight-box ul li { font-size: 12px; color: #374151; line-height: 1.8; }
+  .insight-alert { border-left-color: #dc2626; }
+  .insight-alert h4 { color: #dc2626; }
+  .insight-success { border-left-color: #16a34a; }
+  .insight-success h4 { color: #16a34a; }
+  .insight-warn { border-left-color: #d97706; }
+  .insight-warn h4 { color: #d97706; }
+
+  /* Rec cards */
+  .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rec-card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+  .rec-card h4 { font-size: 13px; font-weight: 700; color: #0f3460; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #f0f4f8; }
+  .rec-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; padding: 8px; background: #f8faff; border-radius: 8px; }
+  .rec-item .pri { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .pri-high { background: #dc2626; color: #fff; }
+  .pri-med { background: #d97706; color: #fff; }
+  .pri-low { background: #16a34a; color: #fff; }
+  .rec-item .content p { font-size: 12px; color: #374151; line-height: 1.5; }
+  .rec-item .content strong { display: block; font-size: 12px; font-weight: 700; color: #1a1a2e; margin-bottom: 2px; }
+
+  .footer-note { text-align: center; font-size: 11px; color: #94a3b8; padding: 24px 0; }
+
+  @media (max-width: 800px) {
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .chan-grid, .rec-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="report-header">
+  <h1>채널별 PB 주문 분석 리포트</h1>
+  <p class="sub">데이터 기준: 네이버파이낸셜(주) vs 오늘의집(신) | PB주문내역_RAW | 출고완료 기준</p>
+  <div class="badges">
+    <span class="badge">비교 기간: 2025년 1~2월 vs 2026년 1~2월 (YoY)</span>
+    <span class="badge">전체 SKU-채널 쌍: 3,741개</span>
+    <span class="badge">유효 완료 주문: 98,823건</span>
+    <span class="badge">분석일: 2026.03.23</span>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ① 채널 총괄 실적 -->
+  <div class="section">
+    <div class="section-title"><span class="num">1</span> 채널 총괄 실적 (YoY)</div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">네이버 수량 성장률</div>
+        <div class="kpi-value up">+31.7%</div>
+        <div class="kpi-meta">22,540 → 29,696개</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">네이버 금액 성장률</div>
+        <div class="kpi-value up">+32.1%</div>
+        <div class="kpi-meta">47.9억 → 63.3억</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">오늘의집 수량 성장률</div>
+        <div class="kpi-value down">-33.9%</div>
+        <div class="kpi-meta">9,021 → 5,959개</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">오늘의집 금액 성장률</div>
+        <div class="kpi-value down">-23.0%</div>
+        <div class="kpi-meta">27.1억 → 20.9억</div>
+      </div>
+    </div>
+
+    <div class="chan-grid">
+      <div class="chan-card">
+        <div class="chan-title">
+          <span>🛒 네이버 카테고리별 성장</span>
+          <span class="chan-nav" style="font-size:12px;">전 카테고리 성장</span>
+        </div>
+        <div class="bar-chart">
+          <div class="bar-row">
+            <div class="bar-label">제외(소모품)</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:65%">+65.2%</div></div>
+            <div class="bar-val">6,897→11,391</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">거실</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:60%">+60.0%</div></div>
+            <div class="bar-val">672→1,075</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">키즈</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:34%">+33.7%</div></div>
+            <div class="bar-val">3,446→4,607</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">주방</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:32%">+31.5%</div></div>
+            <div class="bar-val">1,338→1,760</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">서재</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:15%">+15.3%</div></div>
+            <div class="bar-val">4,019→4,632</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">수납</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:6%">+6.4%</div></div>
+            <div class="bar-val">2,187→2,327</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">침실</div>
+            <div class="bar-wrap"><div class="bar-fill bar-nav" style="width:2%">-1.9%</div></div>
+            <div class="bar-val">3,981→3,904</div>
+          </div>
+        </div>
+      </div>
+      <div class="chan-card">
+        <div class="chan-title">
+          <span>🏠 오늘의집 카테고리별 성장</span>
+          <span class="chan-odl" style="font-size:12px;">전 카테고리 하락</span>
+        </div>
+        <div class="bar-chart">
+          <div class="bar-row">
+            <div class="bar-label">주방</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:67%">-66.7%</div></div>
+            <div class="bar-val">2,019→672</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">서재</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:46%">-45.6%</div></div>
+            <div class="bar-val">1,514→824</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">제외</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:34%">-34.4%</div></div>
+            <div class="bar-val">285→187</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">거실</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:31%">-31.0%</div></div>
+            <div class="bar-val">945→652</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">수납</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:20%">-19.6%</div></div>
+            <div class="bar-val">2,047→1,645</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">키즈</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:12%">-11.6%</div></div>
+            <div class="bar-val">1,247→1,102</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">침실</div>
+            <div class="bar-wrap"><div class="bar-fill bar-odl" style="width:9%">-9.0%</div></div>
+            <div class="bar-val">964→877</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 성장/하락 SKU 분석 -->
+  <div class="section">
+    <div class="section-title"><span class="num">2</span> 성장 / 하락 SKU 분석</div>
+
+    <div style="margin-bottom:20px;">
+      <div class="insight-box insight-success">
+        <h4>📈 네이버 성장 SKU 주요 특징</h4>
+        <ul>
+          <li><strong>소모품·생활용품 급성장</strong> — 빨래건조대(메쉬형+, 양날개 등), 수납바스켓, 휴지통 등 "제외" 카테고리가 수량 기준 +65%, 금액 +79.5% 성장. 단가는 낮지만 주문 빈도가 높아 구매 트래픽 견인.</li>
+          <li><strong>샘키즈 신제품 흥행</strong> — 샘키즈 높은 수납장 1305 (SKU 1115049, 신규 996개), 데이베드 SS 4면형 (848855, 234개), 행거봉 등 2026년 신제품이 키즈 성장(+33.7%)을 주도.</li>
+          <li><strong>매장가구 시리즈 번들 확대</strong> — 조이S2 책상·침대 세트, 도노 어반 식탁의자(+1,140%), 밸런스S 매트리스 등 고단가 매장가구가 침실·주방 금액을 견인.</li>
+          <li><strong>거실·주방 금액 급등</strong> — 수량 성장(+60%)보다 금액 성장(+95.2%)이 높아 객단가 상승 확인. 고단가 거실장·소파 세트 비중 증가.</li>
+        </ul>
+      </div>
+      <div class="insight-box insight-alert">
+        <h4>📉 오늘의집 하락 SKU 주요 특징</h4>
+        <ul>
+          <li><strong>구형 키즈 SKU 단종·대체</strong> — 샘키즈 데이베드 SS 4면형 구형 번들(1029655, 1029656)이 완전 소멸(합산 약 65개 → 0). 신제품(848855)으로 교체됐으나 네이버로만 진입, 오늘의집 전환 미흡.</li>
+          <li><strong>주방 급락의 원인: 도노 의자 이탈</strong> — 도노 어반 식탁의자(918055)가 오늘의집에서 140→9개(-94%)로 급감. 네이버에서는 같은 SKU가 5→62개(+1,140%)로 역전. 채널 운영 정책 차이 추정.</li>
+          <li><strong>라모·세라믹 식탁 부진</strong> — 라모 스틸 세라믹 식탁 1750, 미나 스틸 타원형 식탁 등 고단가 식탁류가 오늘의집에서 -90% 이상 하락. 오늘의집 고객의 가격 민감도 또는 배송 부담.</li>
+          <li><strong>샘베딩 스테디→베이직 SKU 교체</strong> — 스테디 옷장세트 240cm(566741)이 0으로 소멸하고, 베이직 옷장세트 240cm(39571)로 대체 성장(18→176, +878%). 신구 교체 시기에 판매 공백 발생.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p style="font-weight:700; font-size:13px; margin-bottom:12px; color:#1a1a2e;">오늘의집 성장 SKU TOP 15 (prevQty≥5, YoY)</p>
+    <table class="data-table" style="margin-bottom:24px;">
+      <thead><tr>
+        <th>SKU</th><th>상품명</th><th>카테고리</th>
+        <th>2025(1-2월)</th><th>2026(1-2월)</th><th>성장률</th>
+      </tr></thead>
+      <tbody>
+        <tr><td class="sku">39571</td><td class="name">샘베딩 베이직 옷장세트 240cm 행거형</td><td><span class="tag tag-cat">수납</span></td><td>18</td><td>176</td><td><span class="tag tag-up">+878%</span></td></tr>
+        <tr><td class="sku">177819</td><td class="name">샘베딩 베이직 옷장세트 120cm 서랍형</td><td><span class="tag tag-cat">수납</span></td><td>7</td><td>38</td><td><span class="tag tag-up">+443%</span></td></tr>
+        <tr><td class="sku">39567</td><td class="name">샘베딩 베이직 옷장세트 160cm 행거형</td><td><span class="tag tag-cat">수납</span></td><td>23</td><td>124</td><td><span class="tag tag-up">+439%</span></td></tr>
+        <tr><td class="sku">1070411</td><td class="name">샘키즈 키큰옷장 세트 1600 서랍형+행거형</td><td><span class="tag tag-cat">키즈</span></td><td>5</td><td>22</td><td><span class="tag tag-up">+340%</span></td></tr>
+        <tr><td class="sku">39565</td><td class="name">샘베딩 베이직 옷장세트 120cm 행거형</td><td><span class="tag tag-cat">수납</span></td><td>10</td><td>39</td><td><span class="tag tag-up">+290%</span></td></tr>
+        <tr><td class="sku">566734</td><td class="name">샘베딩 베이직 거울옷장세트 240cm 서랍형</td><td><span class="tag tag-cat">수납</span></td><td>10</td><td>36</td><td><span class="tag tag-up">+260%</span></td></tr>
+        <tr><td class="sku">334837</td><td class="name">노뜨 베이직 매트리스 SS</td><td><span class="tag tag-cat">침실</span></td><td>23</td><td>74</td><td><span class="tag tag-up">+222%</span></td></tr>
+        <tr><td class="sku">819877</td><td class="name">포레 컴포트 원목 식탁의자(2개입)</td><td><span class="tag tag-cat">주방</span></td><td>6</td><td>18</td><td><span class="tag tag-up">+200%</span></td></tr>
+        <tr><td class="sku">786845</td><td class="name">모아 모듈형 패브릭소파 4인 라운지형</td><td><span class="tag tag-cat">거실</span></td><td>8</td><td>16</td><td><span class="tag tag-up">+100%</span></td></tr>
+        <tr><td class="sku">1059893</td><td class="name">플리츠 거실장 210cm 오트밀</td><td><span class="tag tag-cat">거실</span></td><td>10</td><td>19</td><td><span class="tag tag-up">+90%</span></td></tr>
+        <tr><td class="sku">743211</td><td class="name">스테이 서랍장 4단 800 아일랜드형</td><td><span class="tag tag-cat">수납</span></td><td>8 (추정)</td><td>12</td><td><span class="tag tag-up">+90%대</span></td></tr>
+        <tr><td class="sku">641215</td><td class="name">노뜨컴포트 포켓스프링 매트리스 SS</td><td><span class="tag tag-cat">침실</span></td><td>29 (추정)</td><td>89</td><td><span class="tag tag-up">성장</span></td></tr>
+        <tr><td class="sku">885926</td><td class="name">클린트 어반 사이드테이블_라운드</td><td><span class="tag tag-cat">거실</span></td><td>27</td><td>104</td><td><span class="tag tag-up">+285%</span></td></tr>
+        <tr><td class="sku">929520</td><td class="name">스테이 내추럴 드레스룸 84cm 3단서랍형</td><td><span class="tag tag-cat">수납</span></td><td>5</td><td>13</td><td><span class="tag tag-up">+160%</span></td></tr>
+        <tr><td class="sku">819868</td><td class="name">포레 컴포트 4인 베이직세트</td><td><span class="tag tag-cat">주방</span></td><td>7</td><td>16</td><td><span class="tag tag-up">+129%</span></td></tr>
+      </tbody>
+    </table>
+
+    <p style="font-weight:700; font-size:13px; margin-bottom:12px; color:#1a1a2e;">오늘의집 하락/소멸 SKU TOP 15 (prevQty≥10, YoY)</p>
+    <table class="data-table">
+      <thead><tr>
+        <th>SKU</th><th>상품명</th><th>카테고리</th>
+        <th>2025(1-2월)</th><th>2026(1-2월)</th><th>변화율</th><th>이전금액</th>
+      </tr></thead>
+      <tbody>
+        <tr><td class="sku">1029656</td><td class="name">샘키즈 데이베드 SS 4면형 140cm+알러지케어 번들</td><td><span class="tag tag-cat">키즈</span></td><td>54</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>32.9M</td></tr>
+        <tr><td class="sku">918055</td><td class="name">도노 어반 식탁의자 4colors</td><td><span class="tag tag-cat">주방</span></td><td>140</td><td>9</td><td><span class="tag tag-down">-94%</span></td><td>17.5M</td></tr>
+        <tr><td class="sku">1038778</td><td class="name">라모 스틸 세라믹 식탁 6인 1750</td><td><span class="tag tag-cat">주방</span></td><td>28</td><td>2</td><td><span class="tag tag-down">-93%</span></td><td>23.9M</td></tr>
+        <tr><td class="sku">341756</td><td class="name">아임빅 수납침대 SS 일반헤드형+노뜨 베이직</td><td><span class="tag tag-cat">침실</span></td><td>30</td><td>3</td><td><span class="tag tag-down">-90%</span></td><td>17.7M</td></tr>
+        <tr><td class="sku">846038</td><td class="name">아임빅 수납침대 SS 조명헤드형+노뜨 컴포트</td><td><span class="tag tag-cat">침실</span></td><td>23</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>16.9M</td></tr>
+        <tr><td class="sku">885924</td><td class="name">클린트 어반 60cm 리프트업테이블</td><td><span class="tag tag-cat">거실</span></td><td>33</td><td>3</td><td><span class="tag tag-down">-91%</span></td><td>6.4M</td></tr>
+        <tr><td class="sku">579005</td><td class="name">노뜨 일체형침대 포켓스프링 화이트</td><td><span class="tag tag-cat">침실</span></td><td>27</td><td>2</td><td><span class="tag tag-down">-93%</span></td><td>8.2M</td></tr>
+        <tr><td class="sku">1001672</td><td class="name">도노 컴피 식탁의자(2개입)</td><td><span class="tag tag-cat">주방</span></td><td>24</td><td>2</td><td><span class="tag tag-down">-92%</span></td><td>5.8M</td></tr>
+        <tr><td class="sku">811387</td><td class="name">바이엘 채널 옷장 100cm 1단행거형</td><td><span class="tag tag-cat">수납</span></td><td>24</td><td>2</td><td><span class="tag tag-down">-92%</span></td><td>6.7M</td></tr>
+        <tr><td class="sku">765075</td><td class="name">보나 주니어 옷장 80cm 서랍형 2단행거</td><td><span class="tag tag-cat">키즈</span></td><td>23</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>9.5M</td></tr>
+        <tr><td class="sku">765077</td><td class="name">보나 주니어 옷장 80cm 서랍형 1단행거</td><td><span class="tag tag-cat">키즈</span></td><td>17</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>7.1M</td></tr>
+        <tr><td class="sku">566741</td><td class="name">샘베딩 스테디 옷장세트 240cm 행거형</td><td><span class="tag tag-cat">수납</span></td><td>15</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>10.4M</td></tr>
+        <tr><td class="sku">772972</td><td class="name">클로즈 침대 SS (색상 2종)</td><td><span class="tag tag-cat">침실</span></td><td>13</td><td>1</td><td><span class="tag tag-down">-92%</span></td><td>6.1M</td></tr>
+        <tr><td class="sku">923651</td><td class="name">미나 스틸 타원형 6인 1600 식탁</td><td><span class="tag tag-cat">주방</span></td><td>16</td><td>0</td><td><span class="tag tag-down">-100%</span></td><td>4.7M</td></tr>
+        <tr><td class="sku">1066784</td><td class="name">샘베딩 퓨어 옷장세트 120cm 서랍형</td><td><span class="tag tag-cat">수납</span></td><td>14</td><td>1</td><td><span class="tag tag-down">-93%</span></td><td>6.6M</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ③ 채널별 상품 특성 비교 -->
+  <div class="section">
+    <div class="section-title"><span class="num">3</span> 채널별 상품 특성 비교</div>
+
+    <div class="chan-grid" style="margin-bottom:20px;">
+      <div class="chan-card">
+        <div class="chan-title"><span>🛒 네이버 강점 카테고리·상품 유형</span></div>
+        <div class="metric-row"><div class="metric-label">소모품·생활잡화 (제외 카테고리)</div><div class="metric-val">+65% 수량, +79% 금액</div></div>
+        <div class="metric-row"><div class="metric-label">고단가 침대 번들 (아임빅+매트리스)</div><div class="metric-val">TOP SKU 225M, 111M</div></div>
+        <div class="metric-row"><div class="metric-label">서재·책상 세트 (조이S2, 티오)</div><div class="metric-val">+15% 수량, +34% 금액</div></div>
+        <div class="metric-row"><div class="metric-label">키즈 신제품 (샘키즈 높은수납장)</div><div class="metric-val">신규 996개, 전체 +33%</div></div>
+        <div class="metric-row"><div class="metric-label">단독 기획상품 [단독] 태그</div><div class="metric-val">높은 수량 집중도</div></div>
+        <div class="metric-row" style="margin-top:10px; font-size:11px; color:#64748b;">
+          <div>→ 네이버 고객: 반복 구매(소모품) + 고관여 번들(침대·책상 세트) 이원화</div>
+        </div>
+      </div>
+      <div class="chan-card">
+        <div class="chan-title"><span>🏠 오늘의집 강점 카테고리·상품 유형</span></div>
+        <div class="metric-row"><div class="metric-label">시스템 수납·옷장 (샘베딩 베이직)</div><td class="metric-val">TOP3 모두 수납 SKU</td></div>
+        <div class="metric-row"><div class="metric-label">드레스룸 시스템 (스테이 내추럴)</div><div class="metric-val">오늘의집 전용 고성장</div></div>
+        <div class="metric-row"><div class="metric-label">인테리어 소품 (클린트 사이드테이블)</div><div class="metric-val">104개 (네이버의 2.6배)</div></div>
+        <div class="metric-row"><div class="metric-label">원목 식탁의자 (포레 컴포트, 미나 라운드)</div><div class="metric-val">오늘의집 독점적 강세</div></div>
+        <div class="metric-row"><div class="metric-label">매트리스 단품 (노뜨 베이직 SS)</div><div class="metric-val">+222% 성장</div></div>
+        <div class="metric-row" style="margin-top:10px; font-size:11px; color:#64748b;">
+          <div>→ 오늘의집 고객: 인테리어 완성도 중시, 독립적 단품 수납·소품 선호</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="insight-box insight-warn">
+      <h4>⚠️ 공통 SKU 채널간 판매 격차 이슈</h4>
+      <ul>
+        <li><strong>도노 어반 식탁의자(918055)</strong>: 네이버 +1,140% vs 오늘의집 -94%. 동일 SKU가 채널별 완전히 반대 궤적 → 오늘의집 내 노출·가격 정책 점검 필요.</li>
+        <li><strong>클린트 어반 사이드테이블(885926)</strong>: 오늘의집 104개 vs 네이버 40개. 오늘의집이 2.6배 이상 우세. 인테리어 소품류의 오늘의집 채널 효과 확인.</li>
+        <li><strong>샘 책장 5단 120cm(37964)</strong>: 양 채널 모두 상위권. 네이버 670개, 오늘의집 155개. 네이버 기본 단독 우세.</li>
+        <li><strong>위드 식탁의자 2개입(487623)</strong>: 네이버 273개 vs 오늘의집 87개. 네이버 3배 이상 우세하나 양 채널 모두 TOP 10 진입 → 유지 필요.</li>
+      </ul>
+    </div>
+
+    <p style="font-weight:700; font-size:13px; margin-bottom:12px; color:#1a1a2e;">SKU 채널 분포 현황 (2026년 1~2월)</p>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">공통 SKU (양 채널)</div>
+        <div class="kpi-value" style="color:#0f3460;">659개</div>
+        <div class="kpi-meta">전체의 30.5%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">네이버 단독 SKU</div>
+        <div class="kpi-value up">1,233개</div>
+        <div class="kpi-meta">전체의 57.1%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">오늘의집 단독 SKU</div>
+        <div class="kpi-value down">283개</div>
+        <div class="kpi-meta">전체의 13.1%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">오늘의집 커버리지</div>
+        <div class="kpi-value down">43.6%</div>
+        <div class="kpi-meta">공통+오늘의집 단독 / 전체</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 채널 활성화 전략 추천 -->
+  <div class="section">
+    <div class="section-title"><span class="num">4</span> 채널 활성화 전략 추천</div>
+
+    <div class="rec-grid">
+      <div class="rec-card">
+        <h4>🔴 즉시 조치 필요 (오늘의집 회복)</h4>
+        <div class="rec-item">
+          <div class="pri pri-high">H</div>
+          <div class="content">
+            <strong>아임빅 수납침대 번들 오늘의집 재활성화</strong>
+            <p>아임빅+노뜨컴포트(644540)는 네이버에서 225M 최고 매출이지만 오늘의집엔 없음. 구형 번들(846038, 341756)이 이탈한 공백을 신형 번들로 즉시 대체 등록 필요.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-high">H</div>
+          <div class="content">
+            <strong>도노 어반 식탁의자 오늘의집 가격·노출 점검</strong>
+            <p>동일 SKU(918055)가 네이버 +1,140% vs 오늘의집 -94%. 오늘의집 내 가격 경쟁력 또는 리뷰·이미지 콘텐츠 문제로 추정. 채널 전략 즉시 점검.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-high">H</div>
+          <div class="content">
+            <strong>샘키즈 데이베드 신형(848855) 오늘의집 전환</strong>
+            <p>구형(1029656)이 오늘의집 내 32.9M 매출 소멸. 네이버에서 234개 판매 중인 신형 번들을 오늘의집에 즉시 등록하여 키즈 매출 공백 보완 필요.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rec-card">
+        <h4>🟠 단기 채널 확장 (오늘의집에 네이버 강세 SKU 추가)</h4>
+        <div class="rec-item">
+          <div class="pri pri-med">M</div>
+          <div class="content">
+            <strong>노뜨 베이직 매트리스 SS(334837) 네이버 등록</strong>
+            <p>오늘의집에서 +222% 성장, 74개 판매. 현재 네이버에는 없음. 네이버 침실 카테고리에서 아임빅 번들 비구매층 대상 단품 매트리스 수요 흡수 가능.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-med">M</div>
+          <div class="content">
+            <strong>샘베딩 베이직 옷장 240cm(39571) 네이버 등록 확대</strong>
+            <p>오늘의집에서 18→176개(+878%) 폭발 성장. 현재 네이버에는 없음. 수납 카테고리 침투를 위한 네이버 내 가격·세트 기획 구성 검토.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-med">M</div>
+          <div class="content">
+            <strong>스테이 드레스룸 시리즈 네이버 강화</strong>
+            <p>스테이 84cm 3단서랍형(929520) 오늘의집 +160%, 스테이 시리즈가 오늘의집에서 전반 성장 중. 네이버 드레스룸 수납 검색 유입 활용 가능.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rec-card">
+        <h4>🟢 중기 채널 최적화 (강점 강화)</h4>
+        <div class="rec-item">
+          <div class="pri pri-low">L</div>
+          <div class="content">
+            <strong>네이버 소모품 SKU 번들 기획 강화</strong>
+            <p>샘키즈 플라스틱박스 시리즈(889828, 834101), 빨래건조대 시리즈가 각각 1,097개, 461개로 네이버 TOP을 차지. 키즈 가구 구매 시 소모품 번들 기획으로 AOV 향상 유도.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-low">L</div>
+          <div class="content">
+            <strong>오늘의집 인테리어 소품·의자류 집중</strong>
+            <p>클린트 사이드테이블(885926, 104개), 포레 원목의자(819877, +200%), 미나 라운드의자(943982, 123개) 등 인테리어 완성형 소품이 오늘의집 강점. 콘텐츠·스타일링 이미지 강화 추천.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-low">L</div>
+          <div class="content">
+            <strong>오늘의집 서재 SKU 신규 진입</strong>
+            <p>서재 카테고리가 오늘의집 내 -45.6% 급락. 조이S2 계열(993837, 993880)은 네이버에서 1,200~1,400% 성장 중. 오늘의집 내 학생방·홈오피스 스타일링 콘텐츠 연계 등록 검토.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rec-card">
+        <h4>🔵 SKU 정리·단종 관리</h4>
+        <div class="rec-item">
+          <div class="pri pri-med">M</div>
+          <div class="content">
+            <strong>구형 보나 주니어 옷장·보나 키즈 시리즈 정리</strong>
+            <p>보나 주니어 80cm 1단/2단/3단(765064~765077) 양 채널 모두 0~소량으로 소멸. 오늘의집에서 약 16M 이탈. 샘키즈 키큰옷장(1070411, +340%)으로 대체 유도 명확히 필요.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-med">M</div>
+          <div class="content">
+            <strong>클린트 리프트업테이블 오늘의집 재검토</strong>
+            <p>885924(클린트 리프트업테이블)가 33→3개(-91%), 885926(사이드테이블 라운드)은 104개 강세. 같은 클린트 시리즈 내에서도 편의 기능형은 외면, 인테리어 소품형이 선택 받는 패턴 확인.</p>
+          </div>
+        </div>
+        <div class="rec-item">
+          <div class="pri pri-low">L</div>
+          <div class="content">
+            <strong>오늘의집 세라믹/스틸 고단가 식탁 라인 전략 재검토</strong>
+            <p>라모 세라믹 식탁(23.9M→2개), 미나 스틸 식탁 등 고단가 소재 식탁이 오늘의집에서 일제히 이탈. 오늘의집 고객의 배송·설치 우려 또는 가격 저항이 원인일 수 있으므로 포레 원목 세트 중심으로 전환 검토.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 요약 -->
+  <div class="section">
+    <div class="section-title"><span class="num">5</span> 핵심 요약</div>
+    <div class="insight-box" style="border-left-color: #6366f1;">
+      <h4 style="color: #6366f1;">📋 종합 진단 및 제언</h4>
+      <ul>
+        <li><strong>네이버는 전방위 성장 (+32%):</strong> 소모품 반복 구매 + 고단가 가구 번들의 이원 성장 구조. 신제품 출시 시 네이버 우선 론칭이 효과적임이 확인됨.</li>
+        <li><strong>오늘의집은 구조적 하락 (-34%):</strong> 구형 SKU 단종으로 인한 판매 공백이 주원인. 단순 트래픽 문제가 아닌 SKU 포트폴리오 교체 지연 문제. 신형 SKU를 오늘의집에 적시 등록하는 것이 핵심 과제.</li>
+        <li><strong>채널 고객 성향이 다름:</strong> 네이버는 기능·번들·반복구매, 오늘의집은 인테리어 완성도·단품·스타일링. 동일 SKU라도 콘텐츠(이미지·설명) 방향을 채널에 맞게 달리해야 함.</li>
+        <li><strong>수납(샘베딩 베이직 옷장)이 오늘의집 회복의 열쇠:</strong> +878%~+439% 성장 중. 오늘의집 내 수납 카테고리를 중심으로 한 집중 광고·기획전이 전체 채널 회복의 단기 레버.</li>
+        <li><strong>키즈 신제품 전환 긴급 처리:</strong> 네이버 단독으로 진입한 샘키즈 신제품(높은수납장 1305, 데이베드 신형)을 오늘의집에도 즉시 등록하면 키즈 카테고리 하락(-11.6%) 방어 가능.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer-note">본 분석은 PB주문내역_RAW 시트 출고완료 기준 (2025년 1~2월 vs 2026년 1~2월 YoY 비교) | 내부 기획 분석용</div>
+</div>
+
+</body>
+</html>
